@@ -1,0 +1,5 @@
+/* Small additions for the Laravel version (page numbers from $children->links()). */
+ul.pagination{display:flex;gap:.35rem;list-style:none;padding:0;margin:1rem 0 0;flex-wrap:wrap}
+ul.pagination li a,ul.pagination li span{display:inline-block;min-width:2.2rem;text-align:center;padding:.35rem .6rem;border:1px solid #e2e8f0;border-radius:8px;background:#fff}
+ul.pagination li.active span{background:#2d8f98;color:#fff;border-color:#2d8f98}
+ul.pagination li.disabled span{opacity:.5}
