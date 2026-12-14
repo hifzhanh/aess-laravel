@@ -17,6 +17,12 @@ return new class extends Migration
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
+            $table->string('phone', 20);
+            $table->enum('role', ['parent', 'ngo'])->default('parent');
+            $table->string('address')->nullable();      // Parent address
+            $table->string('city', 60)->nullable();
+            $table->string('postcode', 10)->nullable();
+            $table->string('state', 30)->nullable();
             $table->rememberToken();
             $table->timestamps();
         });

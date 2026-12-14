@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/theme.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/laravel.css') }}">
 <script src="{{ asset('assets/js/app.js') }}" defer></script>
 </head>
 <body class="is-app">
@@ -21,25 +22,32 @@
             <small>Autism Early Screening Support System</small>
         </a>
 
-        <a href="{{ route('dashboard') }}" @if (request()->routeIs('dashboard')) aria-current="page" @endif>Dashboard</a>
-        <a href="{{ route('profile.edit') }}" @if (request()->routeIs('profile.*')) aria-current="page" @endif>Profile Management</a>
+        @auth
+            <a href="{{ route('dashboard') }}" @if (request()->routeIs('dashboard')) aria-current="page" @endif>@include('layouts.icon', ['name' => 'dashboard'])Dashboard</a>
+            <a href="{{ route('profile.edit') }}" @if (request()->routeIs('profile.*')) aria-current="page" @endif>@include('layouts.icon', ['name' => 'profile'])Profile Management</a>
 
-        {{-- Parent links (shown only to parents after Lesson 8) --}}
-        <a href="{{ route('children.index') }}" @if (request()->routeIs('children.*')) aria-current="page" @endif>My Children</a>
+            @if (auth()->user()->isParent())
+                <a href="{{ route('children.index') }}" @if (request()->routeIs('children.*')) aria-current="page" @endif>@include('layouts.icon', ['name' => 'children'])My Children</a>
+                <a href="{{ route('notifications.index') }}" @if (request()->routeIs('notifications.*')) aria-current="page" @endif>@include('layouts.icon', ['name' => 'notifications'])Notifications ({{ auth()->user()->receivedNotifications()->where('status', 'unread')->count() }})</a>
+            @endif
 
-        {{-- NGO links (shown only to NGO admins after Lesson 8) --}}
-        <a href="{{ route('ngo.children.index') }}" @if (request()->routeIs('ngo.*')) aria-current="page" @endif>Children (NGO)</a>
+            @if (auth()->user()->isNgo())
+                <a href="{{ route('ngo.children.index') }}" @if (request()->routeIs('ngo.*')) aria-current="page" @endif>@include('layouts.icon', ['name' => 'children'])Children</a>
+            @endif
+
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit">@include('layouts.icon', ['name' => 'logout'])Logout</button>
+            </form>
+        @endauth
     </nav>
 
     <div>
+        @auth
+            <div class="userbar">{{ auth()->user()->name }} ({{ auth()->user()->roleLabel() }})</div>
+        @endauth
         <main class="wrap" id="content">
-            @if (session('success'))
-                <div class="notice notice-success" role="status">{{ session('success') }}</div>
-            @endif
-            @if (session('error'))
-                <div class="notice notice-error" role="alert">{{ session('error') }}</div>
-            @endif
-
+            @include('layouts.flashes')
             @yield('content')
         </main>
         <footer class="foot">&copy; {{ date('Y') }} {{ config('app.name') }}. This system supports early screening and is not a medical diagnosis.</footer>
