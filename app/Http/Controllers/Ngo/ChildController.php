@@ -9,6 +9,11 @@ use App\Models\Notification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
+/**
+ * NGO admin use cases (old ngo-children.php, ngo-child.php, NgoController): browse children, take on a child,
+ * update the profile, case status and BPPOKU details. Every change is sent to the parent as a Notification.
+ * Rule from the ERD (NGO Admin 1..1 Manages 0..* Child): only the managing admin can change a child.
+ */
 class ChildController extends Controller
 {
     public const SCOPES = ['mine' => 'My cases', 'unassigned' => 'Not managed yet', 'all' => 'All children'];
@@ -16,32 +21,36 @@ class ChildController extends Controller
     public function index(Request $request)
     {
         $scope = array_key_exists($request->query('scope'), self::SCOPES) ? $request->query('scope') : 'mine';
+        $q = mb_substr(trim((string) $request->query('q')), 0, 60);
+        $status = in_array($request->query('status'), Child::PROFILE_STATUSES, true) ? $request->query('status') : '';
         $me = $request->user()->id;
 
         $children = Child::with(['parent', 'ngo', 'screeningResults'])   // eager loading: 4 queries, not 1 per child
-            ->when($scope === 'mine', fn ($q) => $q->where('ngo_id', $me))
-            ->when($scope === 'unassigned', fn ($q) => $q->whereNull('ngo_id'))
-            ->when($request->query('q'), fn ($q, $search) => $q->where('name', 'like', "%{$search}%"))
+            ->when($scope === 'mine', fn ($query) => $query->where('ngo_id', $me))
+            ->when($scope === 'unassigned', fn ($query) => $query->whereNull('ngo_id'))
+            ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w
+                ->where('name', 'like', "%{$q}%")->orWhere('mykid_no', 'like', "%{$q}%")->orWhere('bppoku_ref_no', 'like', "%{$q}%")
+                ->orWhereHas('parent', fn ($p) => $p->where('name', 'like', "%{$q}%"))))
+            ->when($status !== '', fn ($query) => $query->where('profile_status', $status))
             ->latest()
             ->paginate(15)
             ->withQueryString();
 
-        $counts = [
-            'mine' => Child::where('ngo_id', $me)->count(),
-            'unassigned' => Child::whereNull('ngo_id')->count(),
-            'all' => Child::count(),
-        ];
+        $counts = ['mine' => Child::where('ngo_id', $me)->count(), 'unassigned' => Child::whereNull('ngo_id')->count(), 'all' => Child::count()];
 
-        return view('ngo.children.index', ['children' => $children, 'scope' => $scope,
-                                           'scopes' => self::SCOPES, 'counts' => $counts]);
+        return view('ngo.children.index', ['children' => $children, 'scope' => $scope, 'scopes' => self::SCOPES,
+                                           'counts' => $counts, 'q' => $q, 'status' => $status]);
     }
 
     public function show(Child $child)
     {
         Gate::authorize('view', $child);
-        $child->load(['parent', 'ngo.ngoAdmin', 'nextOfKin', 'behaviourRecords', 'screeningResults', 'notifications', 'documents']);
+        $child->load(['parent', 'ngo.ngoAdmin', 'nextOfKin', 'screeningResults', 'documents', 'details',
+                      'behaviourRecords' => fn ($q) => $q->orderByDesc('observation_date')->orderByDesc('id')->limit(8),
+                      'notifications' => fn ($q) => $q->latest('time_sent')->limit(50),
+                      'bppokuRegistrations' => fn ($q) => $q->latest('id')]);
 
-        return view('ngo.children.show', compact('child'));
+        return view('ngo.children.show', ['child' => $child, 'bppoku' => $child->bppokuRegistrations->first()]);
     }
 
     public function takeOn(Request $request, Child $child)
@@ -53,25 +62,34 @@ class ChildController extends Controller
             return back()->with('error', 'Another NGO admin took on this child first.');
         }
         $this->notifyParent($child, 'Case update', "{$child->name}'s profile is now managed by an NGO",
-            'An NGO admin will now handle the profile and BPPOKU registration.');
+            "This NGO admin will now handle {$child->name}'s profile and BPPOKU registration.");
 
         return back()->with('success', "You now manage {$child->name}. The parent has been notified.");
     }
 
     public function update(UpdateChildRequest $request, Child $child)   // the request already checked 'manage'
     {
+        $before = $child->replicate();
         $child->fill($request->safe()->except('update_comment'));
-        $changes = collect($child->getDirty())->keys()
-            ->map(fn ($field) => str_replace('_', ' ', $field) . ' updated')->implode('; ');
-        $comment = (string) $request->input('update_comment');
+        $comment = trim((string) $request->input('update_comment'));
 
-        if ($changes === '' && $comment === '') {
+        $labels = ['name' => 'Name', 'date_of_birth' => 'Date of birth', 'gender' => 'Gender', 'mykid_no' => 'MyKid number',
+                   'profile_status' => 'Profile status', 'bppoku_ref_no' => 'BPPOKU reference number', 'bppoku_status' => 'BPPOKU status'];
+        $changes = [];
+        foreach (array_keys($child->getDirty()) as $field) {
+            $changes[] = in_array($field, ['profile_status', 'bppoku_status'], true)
+                ? "{$labels[$field]}: {$before->$field} → {$child->$field}" : "{$labels[$field]} updated";
+        }
+        if (! $changes && $comment === '') {
             return back()->with('success', 'Nothing changed.');
         }
         $child->save();
-        $this->notifyParent($child, 'Profile update',
-            "{$child->name}: profile {$child->profile_status}, BPPOKU {$child->bppoku_status}",
-            $changes ?: 'Comment from the NGO.', $comment);
+
+        $bppokuChanged = $before->bppoku_status !== $child->bppoku_status;
+        $title = $bppokuChanged ? "BPPOKU status: {$child->bppoku_status}"
+            : ($before->profile_status !== $child->profile_status ? "Profile status: {$child->profile_status}" : 'Child profile updated');
+        $this->notifyParent($child, $bppokuChanged ? 'BPPOKU' : 'Profile update', "{$child->name}: {$title}",
+            $changes ? implode('; ', $changes) . '.' : 'Comment from the NGO.', $comment);
 
         return back()->with('success', 'Saved. The parent can see the update in their notifications.');
     }
@@ -87,11 +105,12 @@ class ChildController extends Controller
 
     private function notifyParent(Child $child, string $type, string $title, string $message, string $comment = ''): void
     {
+        $ngo = auth()->user();
         Notification::create([
             'user_id' => $child->parent_id, 'child_id' => $child->id,
-            'notification_type' => $type, 'notification_title' => $title,
-            'notification_message' => $message . ' (by ' . auth()->user()->name . ')',
-            'update_comment' => $comment ?: null,
+            'notification_type' => $type, 'notification_title' => mb_substr($title, 0, 120),
+            'notification_message' => mb_substr($message . ' (by ' . $ngo->name . ($ngo->ngoAdmin ? ', ' . $ngo->ngoAdmin->organisation : '') . ')', 0, 500),
+            'update_comment' => $comment !== '' ? $comment : null,
         ]);
     }
 }

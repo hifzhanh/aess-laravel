@@ -17,8 +17,10 @@
 
     <form class="filters" method="GET" action="{{ route('ngo.children.index') }}">
         <input type="hidden" name="scope" value="{{ $scope }}">
-        <input type="search" name="q" value="{{ request('q') }}" placeholder="Search child name..." aria-label="Search">
-        <button class="btn btn-sm">Search</button>
+        <input type="search" name="q" value="{{ $q }}" placeholder="Search child, parent, MyKid or BPPOKU ref..." aria-label="Search">
+        <select name="status" aria-label="Profile status"><option value="">All statuses</option>
+            @foreach (App\Models\Child::PROFILE_STATUSES as $s)<option @selected($status === $s)>{{ $s }}</option>@endforeach</select>
+        <button class="btn btn-sm">Filter</button>
     </form>
 
     <section class="panel table-wrap">
@@ -54,7 +56,7 @@
 
         @if ($children->isEmpty())
             <div class="empty">
-                @if ($scope === 'mine' && ! request('q'))
+                @if ($scope === 'mine' && $q === '' && $status === '')
                     You are not managing any children yet. Open <a href="{{ route('ngo.children.index', ['scope' => 'unassigned']) }}">Not managed yet</a> to take on a case.
                 @else
                     No children match.

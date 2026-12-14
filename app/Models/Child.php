@@ -9,6 +9,8 @@ class Child extends Model
 {
     use HasFactory;
 
+    public const MCHAT_MIN_MONTHS = 18;
+    public const MCHAT_MAX_MONTHS = 24;
     public const PROFILE_STATUSES = ['Pending', 'Active', 'Inactive'];
     public const BPPOKU_STATUSES = ['Not Submitted', 'Submitted', 'Under Review', 'Approved', 'Rejected'];
 
@@ -23,31 +25,42 @@ class Child extends Model
 
     public function ageInMonths(): int
     {
-        return (int) $this->date_of_birth->diffInMonths(now());
+        return (int) $this->date_of_birth->diffInMonths(now()->startOfDay());
     }
 
-    /** "1 year 8 months" style age, as the old project showed it. */
+    /** "20 months" under 2 years, "2 yr 3 mo" after, as the old project showed it. */
     public function formatAge(): string
     {
         $m = $this->ageInMonths();
-        $parts = [];
-        if (intdiv($m, 12) > 0) { $parts[] = intdiv($m, 12) . ' year' . (intdiv($m, 12) > 1 ? 's' : ''); }
-        if ($m % 12 > 0 || $m === 0) { $parts[] = ($m % 12) . ' month' . ($m % 12 === 1 ? '' : 's'); }
-        return implode(' ', $parts);
+        if ($m < 24) {
+            return $m . ($m === 1 ? ' month' : ' months');
+        }
+        $rest = $m % 12;
+        return intdiv($m, 12) . ' yr' . ($rest > 0 ? " {$rest} mo" : '');
     }
 
-    /** The newest screening result, from the eager-loaded screeningResults. */
+    /** AESS offers screening at 18 to 24 months. */
+    public function isMchatEligible(): bool
+    {
+        $m = $this->ageInMonths();
+        return $m >= self::MCHAT_MIN_MONTHS && $m <= self::MCHAT_MAX_MONTHS;
+    }
+
+    /** The newest screening result, from the loaded screeningResults. */
     public function latestResult(): ?ScreeningResult
     {
-        return $this->screeningResults->sortByDesc('screening_date')->first();
+        return $this->screeningResults->sortByDesc(fn ($r) => $r->screening_date->format('Ymd') . str_pad($r->id, 10, '0', STR_PAD_LEFT))->first();
     }
 
     public function parent()           { return $this->belongsTo(User::class, 'parent_id'); }   // Parent Registers Child
     public function ngo()              { return $this->belongsTo(User::class, 'ngo_id'); }      // NGO Admin Manages Child
+    public function details()          { return $this->hasOne(ChildDetail::class); }
     public function nextOfKin()        { return $this->hasMany(NextOfKin::class); }
     public function behaviourRecords() { return $this->hasMany(BehaviourRecord::class); }
     public function screeningRecords() { return $this->hasMany(ScreeningRecord::class); }
     public function screeningResults() { return $this->hasManyThrough(ScreeningResult::class, ScreeningRecord::class); }
     public function notifications()    { return $this->hasMany(Notification::class); }
     public function documents()        { return $this->hasMany(BppokuDocument::class); }
+    public function bppokuRegistrations() { return $this->hasMany(BppokuRegistration::class); }
+    public function reminders()        { return $this->hasMany(Reminder::class); }
 }

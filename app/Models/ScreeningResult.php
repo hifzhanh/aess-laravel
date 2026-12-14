@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class ScreeningResult extends Model
 {
-    protected $fillable = ['screening_date', 'total_score', 'risk_level', 'recommendation'];
+    protected $fillable = ['screening_date', 'age_months', 'total_score', 'risk_level', 'recommendation'];
 
     protected function casts(): array
     {
@@ -26,6 +26,10 @@ class ScreeningResult extends Model
         }
         return ['High', 'Please arrange a diagnostic evaluation and early intervention assessment soon.'];
     }
+
+    public function label(): string    { return $this->risk_level . ' Risk'; }
+    public function cssClass(): string { return strtolower($this->risk_level); }
+    public function isPositive(): bool { return $this->total_score >= 3; }
 
     public function screeningRecord() { return $this->belongsTo(ScreeningRecord::class); }
 }

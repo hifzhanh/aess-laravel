@@ -10,7 +10,12 @@ class ProfileController extends Controller
 {
     public function edit(Request $request)
     {
-        return view('profile.edit', ['user' => $request->user()->load('ngoAdmin')]);
+        $user = $request->user()->load('ngoAdmin');
+        // Parents start on My Children; NGO admins only have My Account.
+        $tab = $user->isParent() && $request->query('tab') !== 'account' && ! session()->has('errors') ? 'children' : 'account';
+        $children = $user->isParent() ? $user->children()->with(['screeningResults', 'details'])->latest()->get() : collect();
+
+        return view('profile.edit', compact('user', 'tab', 'children'));
     }
 
     public function update(Request $request)
@@ -45,6 +50,6 @@ class ProfileController extends Controller
             $user->ngoAdmin()->updateOrCreate([], collect($data)->only(['organisation', 'position', 'department', 'ngo_email', 'ngo_phone'])->all());
         }
 
-        return redirect()->route('profile.edit')->with('success', 'Your profile has been updated.');
+        return redirect()->route('profile.edit', ['tab' => 'account'])->with('success', 'Your profile has been updated.');
     }
 }
