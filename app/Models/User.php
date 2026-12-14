@@ -39,4 +39,24 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isNgo(): bool    { return $this->role === 'ngo'; }
 
     public function roleLabel(): string { return $this->isNgo() ? 'NGO Admin' : 'Parent'; }
+
+    public function firstName(): string { return explode(' ', trim($this->name))[0]; }
+
+    public function fullAddress(): string
+    {
+        return collect([$this->address, trim($this->postcode . ' ' . $this->city), $this->state])->filter()->implode(', ');
+    }
+
+    /** "a***h@gmail.com": shown when telling the user where a link was sent. */
+    public function maskedEmail(): string
+    {
+        [$local, $domain] = explode('@', $this->email, 2) + [1 => ''];
+        $shown = mb_strlen($local) <= 2 ? mb_substr($local, 0, 1) . '*' : mb_substr($local, 0, 1) . str_repeat('*', 3) . mb_substr($local, -1);
+        return $shown . '@' . $domain;
+    }
+
+    public function isNgoProfileComplete(): bool
+    {
+        return $this->ngoAdmin && $this->ngoAdmin->position && $this->ngoAdmin->department;
+    }
 }

@@ -29,7 +29,8 @@ class PasswordController extends Controller
     public function sendLinkToMe(Request $request)
     {
         $status = Password::sendResetLink(['email' => $request->user()->email]);
-        return back()->with($status === Password::RESET_LINK_SENT ? 'success' : 'error', __($status));
+        return redirect()->to(route('profile.edit', ['tab' => 'account']) . '#pw-h')
+            ->with($status === Password::RESET_LINK_SENT ? 'success' : 'error', __($status));
     }
 
     public function showReset(Request $request, string $token)

@@ -12,6 +12,7 @@ return new class extends Migration
             $table->id();
             $table->unsignedTinyInteger('question_number')->unique();
             $table->string('question_text');
+            $table->string('domain', 20)->nullable();   // Social, Communication, Imitation, Sensory
             $table->enum('risk_answer', ['Yes', 'No']); // the answer that counts towards the score
             $table->timestamps();
         });

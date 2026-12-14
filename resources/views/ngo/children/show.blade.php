@@ -89,10 +89,10 @@
             <h2 id="scr-h">Screening results</h2>
             @if ($child->screeningResults->isNotEmpty())
                 <table class="kid-table">
-                    <thead><tr><th>Date</th><th>Score</th><th>Risk level</th><th>Recommendation</th></tr></thead>
+                    <thead><tr><th>Date</th><th>Age</th><th>Score</th><th>Risk level</th><th>Recommendation</th></tr></thead>
                     <tbody>
                     @foreach ($child->screeningResults->sortByDesc('screening_date') as $result)
-                        <tr><td>{{ $result->screening_date->format('j M Y') }}</td><td>{{ $result->total_score }}/20</td>
+                        <tr><td>{{ $result->screening_date->format('j M Y') }}</td><td>{{ $result->age_months }} mo</td><td>{{ $result->total_score }}/20</td>
                             <td><x-risk-chip :result="$result" /></td><td class="muted">{{ $result->recommendation }}</td></tr>
                     @endforeach
                     </tbody>
@@ -104,12 +104,10 @@
 
         <section class="panel" aria-labelledby="beh-h">
             <h2 id="beh-h">Recent behaviour records</h2>
-            @forelse ($child->behaviourRecords->sortByDesc('observation_date')->take(8) as $record)
-                <div class="kid"><div class="kid-info">
-                    <strong>{{ $record->behaviour_category }} · {{ $record->mood }}</strong>
-                    <span class="muted">{{ $record->observation_date->format('j M Y') }}</span>
-                    <span>{{ $record->notes }}</span>
-                </div></div>
+            @forelse ($child->behaviourRecords as $record)
+                <div class="kid"><div class="kid-info"><strong>{{ $record->behaviour_category }} <span class="chip sev-{{ $record->severity }}">{{ $record->severity }}</span></strong>
+                    <span class="muted">{{ $record->observation_date->format('j M Y') }}@if ($record->observation_time) · {{ \Illuminate\Support\Carbon::parse($record->observation_time)->format('g:i A') }}@endif</span>
+                    <span>{{ $record->notes }}</span></div></div>
             @empty
                 <p class="muted">No behaviour records yet.</p>
             @endforelse
@@ -123,15 +121,30 @@
                 <dt>Name</dt><dd>{{ $child->parent->name }}</dd>
                 <dt>Email</dt><dd><a href="mailto:{{ $child->parent->email }}">{{ $child->parent->email }}</a></dd>
                 <dt>Phone</dt><dd><a href="tel:{{ preg_replace('/[^\d+]/', '', $child->parent->phone) }}">{{ $child->parent->phone }}</a></dd>
-                <dt>Address</dt><dd>{{ collect([$child->parent->address, $child->parent->postcode, $child->parent->city, $child->parent->state])->filter()->implode(', ') ?: '-' }}</dd>
+                <dt>Address</dt><dd>{{ $child->parent->fullAddress() ?: ($child->details?->address ?: '-') }}</dd>
+                @if ($child->details)<dt>Guardian on file</dt><dd>{{ $child->details->guardian_name }} · {{ $child->details->phone }}</dd>@endif
             </dl>
         </section>
+
+        @if ($bppoku)
+            <section class="panel" aria-labelledby="bp-h">
+                <h2 id="bp-h">BPPOKU form from parent</h2>
+                <dl class="facts stack">
+                    <dt>Applicant</dt><dd>{{ $bppoku->parent_name }} ({{ $bppoku->relationship }})</dd>
+                    <dt>IC number</dt><dd>{{ $bppoku->ic_number }}</dd>
+                    <dt>OKU category</dt><dd>{{ $bppoku->oku_category }}</dd>
+                    <dt>State</dt><dd>{{ $bppoku->state }}</dd>
+                    <dt>Documents ready</dt><dd>{{ $bppoku->documents ?: 'None' }}</dd>
+                    <dt>Submitted</dt><dd>{{ $bppoku->created_at->format('j M Y') }}</dd>
+                </dl>
+            </section>
+        @endif
 
         @include('ngo.children.documents')
 
         <section class="panel" aria-labelledby="sent-h">
             <h2 id="sent-h">Updates sent to parent</h2>
-            @forelse ($child->notifications->sortByDesc('time_sent') as $note)
+            @forelse ($child->notifications as $note)
                 <div class="update">
                     <strong>{{ $note->notification_title }}</strong>
                     <span class="muted">{{ $note->time_sent->format('j M Y, g:i A') }} · {{ $note->status === 'read' ? 'Read' : 'Not read yet' }}</span>

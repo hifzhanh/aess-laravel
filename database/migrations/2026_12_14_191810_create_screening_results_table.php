@@ -12,6 +12,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('screening_record_id')->unique()->constrained()->cascadeOnDelete(); // Produces 1..1 to 0..1
             $table->date('screening_date');
+            $table->unsignedTinyInteger('age_months');   // age when screened (the advice depends on it)
             $table->unsignedTinyInteger('total_score');
             $table->enum('risk_level', ['Low', 'Medium', 'High']);
             $table->text('recommendation');
